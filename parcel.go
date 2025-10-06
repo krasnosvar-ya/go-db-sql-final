@@ -78,7 +78,6 @@ func (s ParcelStore) Get(number int) (Parcel, error) {
 func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 	// реализуйте чтение строк из таблицы parcel по заданному client
 
-	DbRows := Parcel{}
 	// здесь из таблицы может вернуться несколько строк,
 	// применяем Query вметсо QueryRow
 	rows, err := s.db.Query("SELECT number, client, status, address, created_at FROM parcel WHERE client = :client", sql.Named("client", client))
@@ -89,24 +88,17 @@ func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 	// заполните срез Parcel данными из таблицы
 	var res []Parcel
 	for rows.Next() {
-		err := rows.Scan(&DbRows.Number, &DbRows.Client, &DbRows.Status, &DbRows.Address, &DbRows.CreatedAt)
+		dbRows := Parcel{}
+		err := rows.Scan(&dbRows.Number, &dbRows.Client, &dbRows.Status, &dbRows.Address, &dbRows.CreatedAt)
 		if err != nil {
 			log.Println(err)
 		}
-		structToFillAsParcel := Parcel{
-			Number:    DbRows.Number,
-			Client:    DbRows.Client,
-			Status:    DbRows.Status,
-			Address:   DbRows.Address,
-			CreatedAt: DbRows.CreatedAt,
-		}
-		res = append(res, structToFillAsParcel)
+		res = append(res, dbRows)
 		// http://go-database-sql.org/errors.html
-		if err = rows.Err(); err != nil {
-			log.Println(err)
-		}
 	}
-
+	if err = rows.Err(); err != nil {
+		log.Println(err)
+	}
 	return res, err
 }
 
@@ -127,11 +119,12 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 func (s ParcelStore) SetAddress(number int, address string) error {
 	// реализуйте обновление адреса в таблице parcel
 	// менять адрес можно только если значение статуса registered
-	query := `UPDATE parcel SET address = :address WHERE number = :number AND status = 'registered'`
+	query := `UPDATE parcel SET address = :address WHERE number = :number AND status = :status`
 	_, err := s.db.Exec(
 		query,
 		sql.Named("address", address),
 		sql.Named("number", number),
+		sql.Named("status", ParcelStatusRegistered),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to update address: %w", err)
@@ -143,10 +136,11 @@ func (s ParcelStore) SetAddress(number int, address string) error {
 func (s ParcelStore) Delete(number int) error {
 	// реализуйте удаление строки из таблицы parcel
 	// удалять строку можно только если значение статуса registered
-	query := `DELETE FROM parcel WHERE number = :number AND status = 'registered'`
+	query := `DELETE FROM parcel WHERE number = :number AND status = :status`
 	_, err := s.db.Exec(
 		query,
 		sql.Named("number", number),
+		sql.Named("status", ParcelStatusRegistered),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to delete row: %w", err)
